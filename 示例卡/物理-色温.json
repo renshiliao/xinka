@@ -1,0 +1,38 @@
+{
+  "xinka_version": "0.2",
+  "card_type": "knowledge",
+  "claim": "色温 Tc 以黑体辐射匹配光源色度，单位开尔文（K）；约 2700K 偏暖、6500K 接近日光。",
+  "source_url": "https://example.org/standard",
+  "collected_at": "2026-10-01T10:00:00Z",
+  "trust_level": "verified",
+  "freshness_until": "2027-04-01T10:00:00Z",
+  "position": "physics/lighting/05",
+  "verification": {
+    "method": "three-source cross-check",
+    "sources": [
+      {
+        "url": "https://example.org/standard",
+        "tier": "first-party",
+        "note": "光源色度标准原件"
+      },
+      {
+        "url": "https://news.example.net/a",
+        "tier": "media",
+        "note": "媒体转述"
+      },
+      {
+        "url": "https://agg.example.edu/b",
+        "tier": "aggregator",
+        "note": "聚合复述"
+      }
+    ],
+    "checked_at": "2026-10-02T10:00:00Z"
+  },
+  "evidence": [
+    {
+      "url": "https://example.org/standard",
+      "quote": "当光源的色度与某一温度下黑体辐射的色度相同时，该黑体温度称为光源的色温",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

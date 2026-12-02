@@ -1,0 +1,38 @@
+{
+  "xinka_version": "0.2",
+  "card_type": "knowledge",
+  "claim": "照度 E 是单位面积上的光通量，单位勒克斯（lx）；1 lx = 1 lm/m²。",
+  "source_url": "https://example.org/standard",
+  "collected_at": "2026-10-01T10:00:00Z",
+  "trust_level": "verified",
+  "freshness_until": "2027-04-01T10:00:00Z",
+  "position": "physics/lighting/03",
+  "verification": {
+    "method": "three-source cross-check",
+    "sources": [
+      {
+        "url": "https://example.org/standard",
+        "tier": "first-party",
+        "note": "计量术语标准原件"
+      },
+      {
+        "url": "https://news.example.net/a",
+        "tier": "media",
+        "note": "媒体转述"
+      },
+      {
+        "url": "https://agg.example.edu/b",
+        "tier": "aggregator",
+        "note": "聚合复述"
+      }
+    ],
+    "checked_at": "2026-10-02T10:00:00Z"
+  },
+  "evidence": [
+    {
+      "url": "https://example.org/standard",
+      "quote": "照度是照射到表面一点处的面元上的光通量除以该面元的面积",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

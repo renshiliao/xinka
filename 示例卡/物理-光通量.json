@@ -1,0 +1,38 @@
+{
+  "xinka_version": "0.2",
+  "card_type": "knowledge",
+  "claim": "光通量 Φv 是按人眼视觉灵敏度加权的辐射功率，单位流明（lm）；1 lm = 1 cd·sr。",
+  "source_url": "https://example.org/standard",
+  "collected_at": "2026-10-01T10:00:00Z",
+  "trust_level": "verified",
+  "freshness_until": "2027-04-01T10:00:00Z",
+  "position": "physics/lighting/01",
+  "verification": {
+    "method": "three-source cross-check",
+    "sources": [
+      {
+        "url": "https://example.org/standard",
+        "tier": "first-party",
+        "note": "计量术语标准原件"
+      },
+      {
+        "url": "https://news.example.net/a",
+        "tier": "media",
+        "note": "媒体转述"
+      },
+      {
+        "url": "https://agg.example.edu/b",
+        "tier": "aggregator",
+        "note": "聚合复述"
+      }
+    ],
+    "checked_at": "2026-10-02T10:00:00Z"
+  },
+  "evidence": [
+    {
+      "url": "https://example.org/standard",
+      "quote": "光通量是根据辐射对标准光度观察者的作用导出的辐射度量",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

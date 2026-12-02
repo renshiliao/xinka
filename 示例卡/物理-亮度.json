@@ -1,0 +1,38 @@
+{
+  "xinka_version": "0.2",
+  "card_type": "knowledge",
+  "claim": "亮度 Lv 是单位投影面积、单位立体角内的发光强度，单位坎德拉每平方米（cd/m²）。",
+  "source_url": "https://example.org/standard",
+  "collected_at": "2026-10-01T10:00:00Z",
+  "trust_level": "verified",
+  "freshness_until": "2027-04-01T10:00:00Z",
+  "position": "physics/lighting/04",
+  "verification": {
+    "method": "three-source cross-check",
+    "sources": [
+      {
+        "url": "https://example.org/standard",
+        "tier": "first-party",
+        "note": "计量术语标准原件"
+      },
+      {
+        "url": "https://news.example.net/a",
+        "tier": "media",
+        "note": "媒体转述"
+      },
+      {
+        "url": "https://agg.example.edu/b",
+        "tier": "aggregator",
+        "note": "聚合复述"
+      }
+    ],
+    "checked_at": "2026-10-02T10:00:00Z"
+  },
+  "evidence": [
+    {
+      "url": "https://example.org/standard",
+      "quote": "亮度是光源（或表面）在给定方向上单位投影面积的发光强度",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}
