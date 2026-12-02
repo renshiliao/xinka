@@ -68,29 +68,35 @@
 python3 tools/xinka_check.py examples/good/good-01.json   # 样例卡应通过校验</code></pre>
 
   <h2>② 照样张写卡（2 分钟）</h2>
-  <p>信卡就是一张 <strong>JSON</strong>，六个字段缺一不可（<a href="/">首页有完整字段表</a>）。最小骨架：</p>
+  <p>信卡就是一张 <strong>JSON</strong>，六个字段缺一不可（<a href="/">首页有完整字段表</a>）。最小骨架（照度卡样张，实跑校验器零错误）：</p>
 <pre><code>{
   "xinka_version": "0.2",
-  "claim": "照度 E 是单位面积上的光通量，单位勒克斯（lx）。",
-  "position": "physics/lighting/03",
-  "sources": [
-    {"url": "https://...", "tier": "primary", "role": "origin"},
-    {"url": "https://...", "tier": "primary", "role": "corroborator"},
-    {"url": "https://...", "tier": "secondary", "role": "corroborator"}
-  ],
-  "collected": "2026-10-06T12:00:00+08:00",
-  "freshness_until": "2028-10-06T12:00:00+08:00",
+  "card_type": "knowledge",
+  "claim": "照度 E 是单位面积上的光通量，单位勒克斯（lx）；1 lx = 1 lm/m²。",
+  "source_url": "https://example.org/standard",
+  "collected_at": "2026-10-01T10:00:00Z",
   "trust_level": "verified",
+  "freshness_until": "2027-04-01T10:00:00Z",
+  "position": "physics/lighting/03",
+  "verification": {
+    "method": "three-source cross-check",
+    "sources": [
+      {"url": "https://example.org/standard", "tier": "first-party", "note": "计量术语标准原件"},
+      {"url": "https://news.example.net/a", "tier": "media", "note": "媒体转述"},
+      {"url": "https://agg.example.edu/b", "tier": "aggregator", "note": "聚合复述"}
+    ],
+    "checked_at": "2026-10-02T10:00:00Z"
+  },
   "evidence": [
-    {"quote": "照度是照射到表面一点处的面元上的光通量除以该面元的面积",
-     "source_url": "https://...", "sha256": "..."}
-  ],
-  "verification": {"method": "cross-reference", "at": "2026-10-06T12:05:00+08:00"}
+    {"url": "https://example.org/standard",
+     "quote": "照度是照射到表面一点处的面元上的光通量除以该面元的面积",
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  ]
 }</code></pre>
   <p class="dim">体例样张：<code>示例卡/</code>（5 张物理信卡·含六要表 md 版）；规则细节 → <a href="/whitepaper/">白皮书</a>。</p>
 
   <h2>③ 过校验与双闸（1 分钟）</h2>
-  <div class="step"><b>校验器</b>（R1-R10）：贴进 <a href="/validate.html">validate.html</a> 或跑 <code>tools/xinka_check.py 卡.json</code>——六要素缺一、时间没时区、引文编造、指纹缺失，都当场拦。</div>
+  <div class="step"><b>校验器</b>（规则随标准版本）：贴进 <a href="/validate.html">validate.html</a> 或跑 <code>tools/xinka_check.py 卡.json</code>——六要素缺一、时间没时区、引文长度/指纹不合形制，都当场拦（逐字引文比对与指纹复核走 reverify 命令）。</div>
   <div class="step"><b>写入双闸</b>（入库前）：<code>tools/background_review.sh</code> 扫身份/隐私/注入/立场特征，命中即拒——卡写得再好，带敏感内容也不入库。</div>
 <pre><code>cat 我的卡.json | bash tools/background_review.sh 我的卡.json   # exit 0=过闸 2=拦截</code></pre>
 
@@ -103,7 +109,7 @@ bash tools/xinka_freshness_watch.sh              # 绿静默，红才报</code><
   <h2>常见卡点</h2>
   <div class="warn">
     <ul>
-      <li><b>校验器说六要素缺一</b>——检查 claim / position / sources / collected / freshness_until / verification 是否都写全，且时间带时区（RFC 3339）。</li>
+      <li><b>校验器说六要素缺一</b>——检查 claim / position / source_url / collected_at / freshness_until / verification（method + sources + checked_at）是否都写全、card_type 是否补上，且时间带时区（RFC 3339）。</li>
       <li><b>R4 拦下（不足 3 源）</b>——verified 卡必须 ≥3 个互不相同来源；不够就先标 <code>pending</code>。</li>
       <li><b>R8 拦下（同域转载）</b>——三个来源同一个域名=转载互抄，不算互证；换独立来源。</li>
       <li><b>双闸拦下</b>——内容里带了身份信息/凭据/注入字样；清干净再入库。</li>

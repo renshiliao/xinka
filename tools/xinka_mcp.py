@@ -85,6 +85,7 @@ def make_card(claim, sources, position, freshness_years=2):
         return {"error": f"R7 位坐标格式非法: {position}（小写+连字符，/ 分层）"}
     card = {
         "xinka_version": "0.1",
+        "card_type": "knowledge",
         "claim": claim,
         "source_url": sources[0] if sources else "",
         "collected_at": collected,

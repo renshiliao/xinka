@@ -190,19 +190,21 @@ def main(card_dir, out_dir):
              for f in sorted(os.listdir(card_dir))
              if re.match(r"^\d{2}-.+\.md$", f)]
     # 双闸硬接 2026-10-06：压卡内容入盘前过 background_review（不再依赖人工记得跑）
-    review = "background_review.sh"
-    if os.path.exists(review):
-        import subprocess
-        passed = []
-        for c in cards:
-            body = open(os.path.join(card_dir, c["file"]), encoding="utf-8").read()
-            p = subprocess.run(["bash", review, c["file"]], input=body,
-                               capture_output=True, text=True)
-            if p.returncode != 0:
-                print(f"🚫 双闸拦下不入孪生: {c['file']} — {p.stdout.strip()}")
-            else:
-                passed.append(c)
-        cards = passed
+    # 2026-12-02 修件二批：脚本走 tools/ 旁路径（防 CWD 断头静默跳过）；缺失即报错禁写盘；实参传真路径
+    review = os.path.join(os.path.dirname(os.path.abspath(__file__)), "background_review.sh")
+    if not os.path.exists(review):
+        raise RuntimeError("双闸件缺失：tools/background_review.sh 不在——自纠：补齐双闸件，禁止无闸写盘")
+    import subprocess
+    passed = []
+    for c in cards:
+        body = open(os.path.join(card_dir, c["file"]), encoding="utf-8").read()
+        p = subprocess.run(["bash", review, os.path.abspath(os.path.join(card_dir, c["file"]))],
+                           input=body, capture_output=True, text=True)
+        if p.returncode != 0:
+            print(f"🚫 双闸拦下不入孪生: {c['file']} — {p.stdout.strip()}")
+        else:
+            passed.append(c)
+    cards = passed
     tiers_report = {}
     for c in cards:
         twin = make_twin(c, None)

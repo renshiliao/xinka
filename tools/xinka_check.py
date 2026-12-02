@@ -204,10 +204,17 @@ def check_card(card, now=None):
 
     # verification 结构（BUG-3 修复：None 不再静默通过）
     ver = card.get("verification")
-    is_v02 = str(card.get("xinka_version", "")).startswith("0.2")
-    is_v03 = str(card.get("xinka_version", "")).startswith("0.3")
-    # R9/R10 强制档：0.2 全卡必绑；0.3 除 empirical（经验卡免绑·分型）外必绑
-    bind_required = is_v02 or (is_v03 and tl != "empirical")
+    # 版本解析（2026-12-02 修件二批·堵版本闸逃逸）：数值元组比较——
+    # 0.4/0.10 等 ≥0.2 版本照绑 R9/R10，写个高版本号不再整体免检；未知版本按最新规则从严
+    try:
+        _va, _vb = str(card.get("xinka_version", "")).split(".")[:2]
+        _vt = (int(_va), int(_vb))
+    except (ValueError, AttributeError):
+        _vt = None
+    is_v02 = _vt is not None and _vt >= (0, 2)   # 0.2 起（含 0.10/0.25 等高版）强制绑定
+    is_v03 = _vt is not None and _vt >= (0, 3)   # 0.3 起（含未知高版）empirical 分型免绑
+    # R9/R10 强制档：0.2 起全卡必绑；0.3 起除 empirical（经验卡免绑·分型）外必绑
+    bind_required = is_v02 and not (is_v03 and tl == "empirical")
     if ver is None:
         if "verification" in card:
             errors.append("R1 verification 必须是 object（不可为 null）")

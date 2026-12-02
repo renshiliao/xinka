@@ -179,7 +179,10 @@ def build_card(item, index):
         raise ValueError(f"collected_at 非 RFC 3339: {collected!r}")
     fresh = (t0 + timedelta(days=365 * years)).strftime("%Y-%m-%dT%H:%M:%SZ")
     card = {
-        "xinka_version": "0.2",
+        # 2026-12-02 修件二批：三个造卡口统一出厂形——0.1 形 + card_type（默认 knowledge），
+        # 产出必过自家校验器（无引文绑定不冒充 0.2+；要绑定档走 evidence 后升版）
+        "xinka_version": "0.1",
+        "card_type": item.get("card_type", "knowledge"),
         "claim": item["claim"],
         "source_url": src_urls[0] if src_urls else "",
         "collected_at": collected,
@@ -264,20 +267,22 @@ def cmd_run(req_path, out_dir):
         tmp_fn = fn + ".tmp"
         json.dump(card, open(tmp_fn, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         # 双闸硬接 2026-10-06：pipeline 写卡面同样过 background_review（堵第二条写盘裸奔路径）
-        review = "background_review.sh"
-        if os.path.exists(review):
-            import subprocess
-            p = subprocess.run(["bash", review, os.path.basename(fn)],
-                               input=json.dumps(card, ensure_ascii=False),
-                               capture_output=True, text=True)
-            if p.returncode != 0:
-                os.remove(tmp_fn)
-                entry["status"] = "REJECTED(双闸)"
-                entry["notes"] = [p.stdout.strip()]
-                report["failed"] += 1
-                report["details"].append(entry)
-                print(f"🚫 [{i}/{len(items)}] 双闸拦下: {entry['claim']}…")
-                continue
+        # 2026-12-02 修件二批：脚本走 tools/ 旁路径（防 CWD 断头静默跳过）；缺失即报错禁写盘；实参传真路径
+        review = os.path.join(HERE, "background_review.sh")
+        if not os.path.exists(review):
+            raise RuntimeError("双闸件缺失：tools/background_review.sh 不在——自纠：补齐双闸件，禁止无闸写盘")
+        import subprocess
+        p = subprocess.run(["bash", review, os.path.abspath(tmp_fn)],
+                           input=json.dumps(card, ensure_ascii=False),
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            os.remove(tmp_fn)
+            entry["status"] = "REJECTED(双闸)"
+            entry["notes"] = [p.stdout.strip()]
+            report["failed"] += 1
+            report["details"].append(entry)
+            print(f"🚫 [{i}/{len(items)}] 双闸拦下: {entry['claim']}…")
+            continue
         ok, out = run_check(tmp_fn)
         if ok:
             os.replace(tmp_fn, fn)
