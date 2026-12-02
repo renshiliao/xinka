@@ -227,11 +227,25 @@ function checkCard(card) {
   if (fu && new Date() > fu && tl === "verified") warnings.push("R5 保鲜期已过——trust_level 应降级为 pending 直至复核");
   else if (fu && new Date() > fu) warnings.push("R5 保鲜期已过——待复核（当前已是 pending）");
 
+  /* R1 版本形（与 CLI 同判据）：xinka_version 必须形如 0.3 */
+  if ("xinka_version" in card && (typeof card.xinka_version !== "string" || !/^0\.[0-9]+$/.test(card.xinka_version))) {
+    errors.push(`R1 xinka_version 非法: ${JSON.stringify(card.xinka_version)}（形如 0.3）`);
+  }
   const ver = card.verification;
-  const isV02 = String(card.xinka_version || "").startsWith("0.2");
-  const isV03 = String(card.xinka_version || "").startsWith("0.3");
-  /* R9/R10 强制档：0.2 全卡必绑；0.3 除 empirical（经验卡免绑·分型）外必绑 */
-  const bindRequired = isV02 || (isV03 && tl !== "empirical");
+  /* 版本闸（2026-12-02 修件三批·网页孪生闸与 CLI 同步）：数值元组比较，与 tools/xinka_check.py 同判据
+     （0.4/0.10/0.25 等 ≥0.2 照绑 R9/R10；A/B 对测由 tools/twin_ab_check.py 锁定，删特性即红） */
+  function _verTuple(v) {
+    const p = String(v == null ? "" : v).split(".");
+    if (p.length < 2) return null;
+    if (!/^[+-]?\d+$/.test(p[0]) || !/^[+-]?\d+$/.test(p[1])) return null;
+    return [parseInt(p[0], 10), parseInt(p[1], 10)];
+  }
+  const _vt = _verTuple(card.xinka_version);
+  const _ge = (m) => _vt !== null && (_vt[0] > 0 || (_vt[0] === 0 && _vt[1] >= m));
+  const isV02 = _ge(2);
+  const isV03 = _ge(3);
+  /* R9/R10 强制档：0.2 起全卡必绑；0.3 起除 empirical（经验卡免绑·分型）外必绑 */
+  const bindRequired = isV02 && !(isV03 && tl === "empirical");
   const srcUrl = s => (s && typeof s === "object") ? s.url : String(s);
   if (ver === null && "verification" in card) {
     errors.push("R1 verification 必须是 object（不可为 null）");
