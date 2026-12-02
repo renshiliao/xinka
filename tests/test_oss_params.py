@@ -37,12 +37,13 @@ class OssParamsTest(unittest.TestCase):
         # 新句本身照录代谢实现口径，机械锁旧句零残留不受影响
 
     def test_measured_numbers_untouched(self):
-        # 实测数字半句是另一批的件：一字不动（防误伤）。半句形照 2026-12-02 修件三批
-        # ①N-09「实测数字对真跑」修正后的文本钉（40/20 系修正前旧形，随修正过账）。
+        # 实测数字半句是另一批的件：一字不动（防误伤）。半句形随 2026-12-03 刷数过账
+        # （39→42、28→34：M 批扩测后电池真跑 42/42、SPDX 电池 2.3 真跑 33/33＋可选层 1 件，
+        # 页内附实测口径；原钉 39/28 系 ①N-09 修正后文本，随刷数过账改钉）。
         for fn in PAGES:
             text = self._page(fn)
-            self.assertIn("39 项验收真跑全过", text, "%s: 实测数字半句不动" % fn)
-            self.assertIn("28/28 源文件带 SPDX 标识头", text, "%s: 实测数字半句不动" % fn)
+            self.assertIn("42 项验收真跑全过", text, "%s: 实测数字半句不动" % fn)
+            self.assertIn("34/34 源文件带 SPDX 标识头", text, "%s: 实测数字半句不动" % fn)
 
 
 if __name__ == "__main__":

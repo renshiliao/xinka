@@ -37,9 +37,9 @@
 
   <h2>哈希对账（SHA-256）</h2>
   <div class="grid">
-    <div class="cell"><b>① 标准正本</b><span>信卡标准-v2.0.0.md（存档正本，哈希在此公示）<br><code>7f7f12c97a3be202ae2c6947ec3d8122057fdb4f20ed9e911e62d7de0f49a1c4</code></span></div>
-    <div class="cell"><b>② 开源仓 docs</b><span>docs/信卡标准-v2.0.0.md<br><code>7f7f12c97a3be202ae2c6947ec3d8122057fdb4f20ed9e911e62d7de0f49a1c4</code></span></div>
-    <div class="cell"><b>③ 线上页</b><span>xinka.ai/standard.html 内嵌正文（≡ xinka.ai/standard.md）<br><code>7f7f12c97a3be202ae2c6947ec3d8122057fdb4f20ed9e911e62d7de0f49a1c4</code></span></div>
+    <div class="cell"><b>① 标准正本</b><span>信卡标准-v2.0.0.md（存档正本，哈希在此公示）<br><code>37f4417f908d33db349c29b95ef182145c031bcec7aa29a5c019b4033ba90855</code></span></div>
+    <div class="cell"><b>② 开源仓 docs</b><span>docs/信卡标准-v2.0.0.md<br><code>37f4417f908d33db349c29b95ef182145c031bcec7aa29a5c019b4033ba90855</code></span></div>
+    <div class="cell"><b>③ 线上页</b><span>xinka.ai/standard.html 内嵌正文（≡ xinka.ai/standard.md）<br><code>37f4417f908d33db349c29b95ef182145c031bcec7aa29a5c019b4033ba90855</code></span></div>
   </div>
   <div class="tip">对账时点 2026-12-02：三处同步件为逐字同一正文（T），三处哈希同值即同步在证；上列哈希均为对账时点当场实测值。线上页文件本体（对账时点快照）：<code>38895a75aea32240d552216c9611953085403aca9e284bedac90a2bea9be5856</code>。
   对账口径：以正文（标准全文）哈希为准——页面文件含导航、速览与本表，文件哈希随页面装饰变动，不作对账对象。
@@ -59,7 +59,7 @@
 
   <h2>标准正文（全文，可复制）</h2>
   <button class="btn" onclick="copyText('standard-text', this)">📋 复制标准正文</button>
-  <a class="btn alt" href="docs/信卡标准-v2.0.0.md" download>⬇ 下载 .md 原文</a>
+  <a class="btn alt" href="standard.md" download>⬇ 下载 .md 原文</a>
   <pre id="standard-text"># 信卡机读标准 v2.0.0（xinka）
 
 - 版本：`v2.0.0`（定稿；卡版本头分面判版：记录A `card_schema_version=&quot;2.0.0&quot;`、记录B `card_schema_version=&quot;1.0.0&quot;`；v0.3 字段对照 `xinka_compat=&quot;0.3&quot;`，见 §6）
@@ -241,7 +241,7 @@ v2.0.0 变更点（对 v1.0.0）：
 
 | v0.3 | v1.0.0 | v2.0.0 | 备注 |
 |---|---|---|---|
-| `xinka_version` | `xinka_compat` | `xinka_compat`（双记录同带） | 版本头互通 |
+| `xinka_version` | `xinka_compat` | `xinka_compat`（双记录同带） | 版本头=分流键，非互通键：多世界并存、无自动转换，互拒是明规则 |
 | `card_type` | `card_type`（六卡类） | 记录B 保留；记录A 另立 `卡型` 开放词表（§4.1） | v0.3 四选一↔六卡类映射〔未钉死〕照旧 |
 | `claim` | 标签 `值` | 记录B 保留；记录A 事拆入业务块（名目/词/案例格/读法/生卒…） | 一卡一事→一标签一事→一实体一正身 |
 | `source_url` | `验证.凭证锚` | 记录B 保留；记录A `指针`/`出处实存`（四式并存，归一〔候核〕） | 只存指针不存原文照旧 |
