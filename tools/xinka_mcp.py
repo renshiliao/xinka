@@ -60,13 +60,14 @@ TOOLS = [
 
 
 def _domain(url):
-    # BUG-7/8 修复：dict 源取 url 字段；removeprefix 替代 lstrip 字符集剥离
+    # BUG-7/8 修复：dict 源取 url 字段；只按前缀剥 www.（startswith+切片——3.8 兼容写法）
     if isinstance(url, dict):
         url = url.get("url", "")
     try:
-        return urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+        d = urllib.parse.urlparse(url).netloc.lower()
     except Exception:
         return ""
+    return d[4:] if d.startswith("www.") else d
 
 
 def make_card(claim, sources, position, freshness_years=2):

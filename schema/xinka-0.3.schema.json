@@ -153,7 +153,7 @@
                   },
                   "note": {
                     "type": "string",
-                    "description": "first-party 申报依据（白名单外域名必填）"
+                    "description": "first-party 申报依据（白名单外域名必填）。键名正案 note；旧键 first_party_note 是入料兼容别名——工具入料接受并归一为 note 后出厂（禁静默丢），卡面只认 note，旧键落卡面按额外字段拦下"
                   }
                 }
               }

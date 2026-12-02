@@ -5,6 +5,9 @@ Xinka 留言板后端（零依赖 stdlib·SQLite 存库·审核后上墙）
 - POST /api/submit   提交留言（蜜罐+限速·入库存 pending）
 - GET  /api/list     公开墙（只出 approved）
 - GET  /health       健康检查
+限速口径（如实）：同 IP 60 秒内一单；判定与插入同一 SQLite 写事务
+（BEGIN IMMEDIATE），并发同 IP 只过一单。这只拦同库并发写，
+不挡多机多 IP 分布式刷——那面另靠审核与蜜罐。
 管理（SSH）：python3 admin.py list|approve ID|reject ID|stats
 Xinka Guestbook v1.0 · Created by Ren Shiliao (任世燎) 2026
 """
@@ -22,13 +25,43 @@ COOLDOWN = 60  # 同 IP 最短间隔秒
 
 
 def db():
-    c = sqlite3.connect(DB)
+    # isolation_level=None（自动提交）——事务边界由调用方显式定（try_submit 的写事务）
+    c = sqlite3.connect(DB, isolation_level=None)
     c.execute("""CREATE TABLE IF NOT EXISTS msgs(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT, contact TEXT, content TEXT,
         ip TEXT, ua TEXT, status TEXT DEFAULT 'pending',
         created REAL, reviewed REAL)""")
     return c
+
+
+def try_submit(name, contact, content, ip, ua):
+    """限速判定与插入同一写事务（BEGIN IMMEDIATE）：查窗口→插行在一个
+    SQLite 写锁内完成——并发同 IP 只过一单，另一单拿 429 显式回执。
+    返回 (HTTP 码, 回执 dict)。锁等待超时按 429（如实降级，不裸崩）。"""
+    c = db()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        last = c.execute(
+            "SELECT MAX(created) FROM msgs WHERE ip=?", (ip,)).fetchone()[0]
+        now = time.time()
+        if last is not None and now - last < COOLDOWN:
+            c.execute("ROLLBACK")
+            return 429, {"error": "请稍后再提交"}
+        c.execute(
+            "INSERT INTO msgs(name,contact,content,ip,ua,status,created) "
+            "VALUES(?,?,?,?,?,'pending',?)",
+            (name, contact, content, ip, str(ua)[:120], now))
+        c.execute("COMMIT")
+    except sqlite3.OperationalError:
+        try:
+            c.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        return 429, {"error": "请稍后再提交"}
+    finally:
+        c.close()
+    return 200, {"ok": True, "note": "留言已收到·审核后上墙"}
 
 
 class H(BaseHTTPRequestHandler):
@@ -83,22 +116,11 @@ class H(BaseHTTPRequestHandler):
             name = "匿名"
 
         ip = self.headers.get("X-Real-IP", self.client_address[0])
-        c = db()
-        # 限速：同 IP 60 秒内一条
-        last = c.execute(
-            "SELECT MAX(created) FROM msgs WHERE ip=?", (ip,)).fetchone()[0]
-        if last and time.time() - last < COOLDOWN:
-            c.close()
-            return self._json(429, {"error": "请稍后再提交"})
-        c.execute(
-            "INSERT INTO msgs(name,contact,content,ip,ua,status,created) "
-            "VALUES(?,?,?,?,?,'pending',?)",
-            (name, contact, content, ip,
-             self.headers.get("User-Agent", "")[:120], time.time()))
-        c.commit()
-        c.close()
-        self._json(200, {"ok": True,
-                         "note": "留言已收到·审核后上墙"})
+        # 限速：同 IP 60 秒内一条——判定与插入同一写事务（X7 修刺 2026-12-03），
+        # 堵 check-then-insert 竞态：并发同 IP 只过一单，另一单 429 显式回执
+        code, resp = try_submit(name, contact, content, ip,
+                                self.headers.get("User-Agent", ""))
+        return self._json(code, resp)
 
     def do_OPTIONS(self):
         self.send_response(204)

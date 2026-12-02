@@ -47,7 +47,8 @@ VERIF_REQUIRED = ["method", "sources", "checked_at"]
 POSITION_RE = re.compile(r"^[a-z0-9\-]+(/[a-z0-9\-\.]+)*$")
 SCHEMA_TOP_KEYS = set(REQUIRED) | {"evidence", "snapshots",
                                    "骨架句", "症状词", "判死法", "修法"}
-SCHEMA_VERIF_KEYS = set(VERIF_REQUIRED) | {"first_party_note"}
+SCHEMA_VERIF_KEYS = set(VERIF_REQUIRED)  # 与 schema 同刀（X1）：verification 只认 method/sources/checked_at
+SRC_ITEM_KEYS = {"url", "tier", "note"}   # 与 schema 同刀（X1）：源条目键名正案 note，旧键不落卡面
 # v0.3 卡种枚举（对应 META 组块：知识/能力/排障/台账/心法）
 CARD_TYPES = ("knowledge", "ability", "troubleshoot", "ledger", "mind")
 # 各卡种必填段（字段名已冻结，禁改名）
@@ -249,6 +250,16 @@ def check_card(card, now=None):
             u = _src_url(s)
             if not isinstance(u, str) or not re.match(r"^https?://", u):
                 errors.append(f"R7 verification.sources[{i}] 非法 URL: {u!r}")
+            if isinstance(s, dict):
+                # X1 键名分叉收口：卡面键名正案 note（旧键 first_party_note 是入料兼容
+                # 别名，由 pipeline 归一——卡面落旧键=显式报错，与 schema 同刀）
+                if "first_party_note" in s:
+                    errors.append(f"R9 verification.sources[{i}] 旧键 first_party_note 不落卡面"
+                                  f"——键名正案 note（入料别名由 pipeline 归一），请改 note")
+                extra = set(s) - SRC_ITEM_KEYS - {"first_party_note"}
+                if extra:
+                    errors.append(f"R9 verification.sources[{i}] 额外字段 {sorted(extra)}"
+                                  f"——schema 不允许 additionalProperties")
         # R9 源分级（v0.2 起强制；0.3 empirical 档免）
         if bind_required:
             tiers = [_src_tier(s) for s in srcs]

@@ -18,7 +18,28 @@ request.json 结构（单条或列表均可）:
   }
 ]
 
+sources 条目可为 URL 字符串，或 {url, tier, note} 对象：
+  note = first-party 申报依据（键名正案，与 schema/xinka-0.2.schema.json 同刀）；
+  旧键 first_party_note = 入料兼容别名——接受并归一为 note 后出厂（禁静默丢），
+  两键同现且值不一致 = 显式报错。卡面（schema 形制）只认 note。
+
+落盘语义（先到先得、冲突显式）：目标卡文件用 O_EXCL 语义原子建目——
+先到者落盘，后到者拿显式冲突回执（REJECTED(slug冲突)），绝不静默覆盖；
+索引追加走锁内读-改-写，并发双跑不互抹条目。
+
+崩溃语义与恢复法（X6 修刺 2026-12-03）：写序=落盘→登记索引，两步之间崩溃会留下
+「卡已落盘、索引无记」的孤儿卡（卡↔索引撕裂中间态）。恢复法两条——
+1) 重跑同请求即自动收编：碰撞时先辨孤儿（目标文件在盘但索引无记），孤儿卡过校验器
+   且业务身位相同（claim/source_url/trust_level/position 同——时戳类字段每次生成
+   本就不同，不作比对）→ 收编进索引，回执 OK(崩溃恢复·孤儿卡收编)，不永久卡死；
+2) 孤儿卡与本次不同身位/不过检 → 显式回执 REJECTED(孤儿卡待处置)＋处置指令
+   （核对后删除孤儿卡重交，或人工登记后改 position 重交），不静默死锁；
+   同身位且已在索引 = 真先到先得冲突，照旧显式拒。
+   每轮流水线收尾自检孤儿卡并列出（不静默）。
+
 流水线六步: 补全 → 独立性预检(R8) → 时间理顺 → 生成卡 → 过校验器(R1-R7) → 入库+登记索引
+抓取边界：源抓取只走公网（http/https 且解析地址全公网）——内网/环回/保留段拒，
+见 xinka_evidence.check_url_allowed。
 零依赖（stdlib only）· Created by Ren Shiliao（任世燎）
 """
 import json
@@ -26,6 +47,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 
@@ -59,11 +81,30 @@ def slug(pos):
 
 
 def domain(url):
-    # BUG-7 修复：lstrip("www.") 按字符集剥离会剥坏 wiley.com 等——改 removeprefix
+    # BUG-7 修复：lstrip("www.") 按字符集剥离会剥坏 wiley.com 等——只按前缀剥
+    # X4（2026-12-03）：startswith+切片——3.8 兼容写法，不用 3.9+ API
     try:
-        return urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+        d = urllib.parse.urlparse(url).netloc.lower()
     except Exception:
         return ""
+    return d[4:] if d.startswith("www.") else d
+
+
+def normalize_source(s):
+    """源条目键名归一（X1）：正案 note；旧键 first_party_note 是入料兼容别名——
+    接受并归一为 note（禁静默丢）；两键同现且值不一致 = 显式报错（不猜、不择一）。
+    返回 (归一条目|None, 错误|None)。"""
+    if not isinstance(s, dict):
+        return s, None
+    note, alias = s.get("note"), s.get("first_party_note")
+    if note is not None and alias is not None and note != alias:
+        return None, ("R9 源注键名分叉：note 与 first_party_note 同现且值不一致——"
+                      "键名正案 note（first_party_note 只是入料兼容别名），请择一后重交")
+    note = note if note is not None else alias
+    out = {"url": s.get("url", ""), "tier": s.get("tier")}
+    if note is not None:
+        out["note"] = note
+    return out, None
 
 
 def independence_check(sources, trust_level):
@@ -82,10 +123,16 @@ def independence_check(sources, trust_level):
 
 
 def online_check(urls):
-    """--online: HEAD 探活（4xx/5xx/超时=警示，不作为硬拦——网况会抖）"""
+    """--online: HEAD 探活（4xx/5xx/超时=警示，不作为硬拦——网况会抖）
+    X5：先过抓取边界闸——内网/非法 scheme 不探活（探活也是抓取面）。"""
     warns = []
     import urllib.request
     for u in urls:
+        if ev is not None:
+            reason = ev.check_url_allowed(u)
+            if reason:
+                warns.append(f"R8 源探活跳过（抓取边界·只抓公网）: {u}")
+                continue
         try:
             req = urllib.request.Request(u, method="HEAD", headers={"User-Agent": "xinka-pipeline/0.1"})
             with urllib.request.urlopen(req, timeout=8) as r:
@@ -112,7 +159,10 @@ def bind_evidence(item, card):
         try:
             texts[url] = ev.fetch_text(url)
         except Exception as e:
-            errors.append(f"R10 源不可达（{type(e).__name__}）——硬拦: {url}")
+            if isinstance(e, getattr(ev, "FetchBlocked", ())):
+                errors.append(f"R10 抓取边界拦下——只抓公网（内网/非法 scheme 拒）: {url}")
+            else:
+                errors.append(f"R10 源不可达（{type(e).__name__}）——硬拦: {url}")
     if errors:
         return errors, notes
     # ② 引文绑定（quote 可在 item 顶层=主证源，或每源带 quote）
@@ -132,17 +182,26 @@ def bind_evidence(item, card):
         evidence.append({k: b[k] for k in ("url", "quote", "sha256", "fetched_at")})
     if not evidence:
         errors.append("R10 未提供任何引文（item.quote 或 item.quotes）——v0.2 卡必须引文绑定")
-    # ③ R9 源分级（机器核验+归一）
+    # ③ R9 源分级（机器核验+归一）——键名正案 note（X1 修刺 2026-12-03）：
+    #    旧键 first_party_note 是入料兼容别名，接受并归一为 note（禁静默丢）；
+    #    两键同现且值不一致 = 显式报错。卡面只落 note。
     norm_sources = []
     for s in sources:
-        if isinstance(s, dict):
-            tier, err = ev.classify_tier(s.get("url", ""), s.get("tier"), s.get("first_party_note", ""))
+        ns, key_err = normalize_source(s)
+        if key_err:
+            errors.append(key_err)
+            continue
+        if isinstance(ns, dict):
+            tier, err = ev.classify_tier(ns.get("url", ""), ns.get("tier"), ns.get("note") or "")
             if err:
                 errors.append(err)
-            norm_sources.append({"url": s["url"], "tier": tier})
+            rec = {"url": ns.get("url", ""), "tier": tier}
+            if ns.get("note"):
+                rec["note"] = ns["note"]
+            norm_sources.append(rec)
         else:
-            tier, _ = ev.classify_tier(s, None)
-            norm_sources.append({"url": s, "tier": tier})
+            tier, _ = ev.classify_tier(ns, None)
+            norm_sources.append({"url": ns, "tier": tier})
     # ④ 快照存档（尽力而为，失败只记不拦）
     snaps = {}
     for s in norm_sources:
@@ -205,6 +264,117 @@ def run_check(card_path):
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
+def _read_index(out_dir):
+    """索引现值（缺失/坏=空表）。"""
+    index_path = os.path.join(out_dir, "cards_index.json")
+    if not os.path.exists(index_path):
+        return []
+    try:
+        return json.load(open(index_path, encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def _update_index(out_dir, entry):
+    """索引追加（X3 落盘语义）：锁内读-改-写——并发双跑不互抹条目。
+    锁用 O_EXCL 预占；烂锁（>60s）兜底拆除；等锁超时 5s 放行（如实降级，不挂死）。"""
+    index_path = os.path.join(out_dir, "cards_index.json")
+    lock = index_path + ".lock"
+    deadline = time.time() + 5
+    got = False
+    while time.time() < deadline:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            got = True
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lock) > 60:
+                    os.remove(lock)
+                    continue
+            except OSError:
+                pass
+            time.sleep(0.05)
+    try:
+        data = _read_index(out_dir)
+        data.append(entry)
+        tmp = "%s.tmp.%d" % (index_path, os.getpid())
+        json.dump(data, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        os.replace(tmp, index_path)
+    finally:
+        if got:
+            try:
+                os.remove(lock)
+            except OSError:
+                pass
+
+
+def _index_has_file(out_dir, basename):
+    """索引里是否已登记该卡件名。"""
+    return any(e.get("file") == basename for e in _read_index(out_dir))
+
+
+def _same_identity(orphan, card):
+    """孤儿卡与本次卡业务身位是否相同（X6）：claim/source_url/trust_level/position 同——
+    时戳类字段（collected_at/freshness/checked_at/fetched_at）每次生成本就不同，不作比对。"""
+    return all(orphan.get(k) == card.get(k)
+               for k in ("claim", "source_url", "trust_level", "position"))
+
+
+def _orphan_receipt(out_dir, fn, card):
+    """孤儿卡碰撞处置（X6）：同身位且过检→收编进索引（崩溃恢复）；
+    否则给带恢复指令的显式回执。返回 (status, notes, recovered(bool))。"""
+    base = os.path.basename(fn)
+    try:
+        orphan = json.load(open(fn, encoding="utf-8"))
+    except Exception as e:
+        return ("REJECTED(孤儿卡待处置)",
+                ["目标文件已落盘但索引无记（疑似崩溃中间态），且卡件不可解析（%s）——"
+                 "处置法：核对后删除孤儿卡 %s 再重交本单（本口不代删）" % (type(e).__name__, base)],
+                False)
+    if not _same_identity(orphan, card):
+        return ("REJECTED(孤儿卡待处置)",
+                ["目标文件已落盘但索引无记（疑似崩溃中间态），与本次卡身位不同（claim/source_url"
+                 "/trust_level/position 不全同）——处置法二选一：核对后删除孤儿卡 %s 重交本单，"
+                 "或人工登记 %s 进 cards_index.json 后改 position 重交（本口不代删）" % (base, base)],
+                False)
+    ok, out = run_check(fn)
+    if not ok:
+        return ("REJECTED(孤儿卡待处置)",
+                ["目标文件已落盘但索引无记（疑似崩溃中间态），且过不了校验器——"
+                 "处置法：删除孤儿卡 %s 后重交（本口不代删）：%s" % (base, out.splitlines()[:2])],
+                False)
+    _update_index(out_dir, {"position": orphan.get("position"), "file": base,
+                            "trust_level": orphan.get("trust_level"),
+                            "freshness_until": orphan.get("freshness_until"),
+                            "collected_at": orphan.get("collected_at"),
+                            "registered": now_iso()})
+    return ("OK(崩溃恢复·孤儿卡收编)",
+            ["卡已落盘、索引无记（崩溃中间态）——同身位孤儿收编进索引（不删卡、不重造）"], True)
+
+
+def _place_card(tmp_fn, fn):
+    """原子落盘（X3）：O_EXCL 语义先到先得——存在即显式冲突，绝不静默覆盖。
+    硬链建目（内容整块可见，无半截卡）；文件系统不支持硬链时退 O_EXCL 预占直写。
+    临时件无论成败都清走。返回 None=落盘成功；str=显式冲突回执文案。"""
+    conflict = None
+    try:
+        os.link(tmp_fn, fn)
+    except FileExistsError:
+        conflict = "目标文件已存在（先到先得），显式冲突拒绝覆盖: %s" % os.path.basename(fn)
+    except OSError:
+        # 硬链不可用（文件系统不支持/跨设备）——退 O_EXCL 预占，仍拒覆盖
+        try:
+            fd = os.open(fn, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            conflict = "目标文件已存在（先到先得），显式冲突拒绝覆盖: %s" % os.path.basename(fn)
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(open(tmp_fn, encoding="utf-8").read())
+    os.remove(tmp_fn)
+    return conflict
+
+
 def cmd_run(req_path, out_dir):
     # BUG-9 修复：请求文件缺失/坏 JSON——一行报错不裸崩
     try:
@@ -217,8 +387,6 @@ def cmd_run(req_path, out_dir):
         sys.exit(2)
     items = req if isinstance(req, list) else [req]
     os.makedirs(out_dir, exist_ok=True)
-    index_path = os.path.join(out_dir, "cards_index.json")
-    index = json.load(open(index_path, encoding="utf-8")) if os.path.exists(index_path) else []
 
     report = {"total": len(items), "passed": 0, "failed": 0, "warned": 0, "details": []}
     for i, item in enumerate(items, 1):
@@ -257,14 +425,32 @@ def cmd_run(req_path, out_dir):
             continue
         fn = os.path.join(out_dir, slug(card["position"]) + ".json")
         # BUG-10 修复：先校验后写盘；slug 碰撞拒绝（防好卡被坏卡静默覆盖）；坏卡不入库
+        # X3 修刺（2026-12-03）：check-then-write 窗口收口——快路径显式拒照旧，
+        # 真闸在落盘那步（_place_card：O_EXCL 原子建目，先到先得、冲突显式回执）
+        # X6 修刺（2026-12-03）：碰撞先辨孤儿——卡已落盘、索引无记=崩溃中间态，
+        # 同身位收编进索引（重跑即恢复）；异身位给带恢复指令的显式回执，禁永久卡死
         if os.path.exists(fn):
+            if not _index_has_file(out_dir, os.path.basename(fn)):
+                status, notes, recovered = _orphan_receipt(out_dir, fn, card)
+                entry["status"] = status
+                entry["notes"] = notes
+                if recovered:
+                    report["passed"] += 1
+                    print(f"↻ [{i}/{len(items)}] 崩溃恢复（孤儿卡收编进索引）: {entry['claim']}…")
+                else:
+                    report["failed"] += 1
+                    print(f"✗ [{i}/{len(items)}] 孤儿卡待处置（显式回执·不永久卡死）: {entry['claim']}…")
+                for x in notes:
+                    print(f"    {x}")
+                report["details"].append(entry)
+                continue
             entry["status"] = "REJECTED(slug碰撞)"
-            entry["notes"] = [f"目标文件已存在，拒绝覆盖: {os.path.basename(fn)}"]
+            entry["notes"] = [f"目标文件已存在（先到先得），拒绝覆盖: {os.path.basename(fn)}"]
             report["failed"] += 1
             report["details"].append(entry)
             print(f"✗ [{i}/{len(items)}] slug 碰撞拦下: {entry['claim']}…（{os.path.basename(fn)} 已存在）")
             continue
-        tmp_fn = fn + ".tmp"
+        tmp_fn = "%s.tmp.%d" % (fn, os.getpid())  # 每写者独有临时件——并发不互踩
         json.dump(card, open(tmp_fn, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         # 双闸硬接 2026-10-06：pipeline 写卡面同样过 background_review（堵第二条写盘裸奔路径）
         # 2026-12-02 修件二批：脚本走 tools/ 旁路径（防 CWD 断头静默跳过）；缺失即报错禁写盘；实参传真路径
@@ -285,13 +471,22 @@ def cmd_run(req_path, out_dir):
             continue
         ok, out = run_check(tmp_fn)
         if ok:
-            os.replace(tmp_fn, fn)
+            conflict = _place_card(tmp_fn, fn)
+            if conflict:
+                entry["status"] = "REJECTED(slug冲突)"
+                entry["notes"] = [conflict]
+                report["failed"] += 1
+                report["details"].append(entry)
+                print(f"✗ [{i}/{len(items)}] slug 冲突拦下（先到先得·显式回执）: {entry['claim']}…")
+                print(f"    {conflict}")
+                continue
             entry["status"] = "OK"
             report["passed"] += 1
             entry["notes"] = ev_notes
-            index.append({"position": card["position"], "file": os.path.basename(fn),
-                          "trust_level": card["trust_level"], "freshness_until": card["freshness_until"],
-                          "collected_at": card["collected_at"], "registered": now_iso()})
+            _update_index(out_dir, {"position": card["position"], "file": os.path.basename(fn),
+                                    "trust_level": card["trust_level"],
+                                    "freshness_until": card["freshness_until"],
+                                    "collected_at": card["collected_at"], "registered": now_iso()})
             print(f"✓ [{i}/{len(items)}] 信卡合法（v0.2·引文绑定）→ {fn}")
             for w in ev_notes:
                 print(f"    · {w}")
@@ -307,11 +502,21 @@ def cmd_run(req_path, out_dir):
                 print(f"    {line}")
         report["details"].append(entry)
 
-    json.dump(index, open(index_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    # X6 落盘后自检：孤儿卡（卡在盘、索引无记）=崩溃中间态——显式列出，不静默
+    idx_files = set(e.get("file") for e in _read_index(out_dir))
+    orphans = [f for f in sorted(os.listdir(out_dir))
+               if f.endswith(".json") and f not in ("cards_index.json", "pipeline_report.json")
+               and f not in idx_files]
+    if orphans:
+        report["orphans"] = orphans
+        print(f"\n⚠ 孤儿卡自检: {len(orphans)} 张已落盘但索引无记录（疑似崩溃中间态）: "
+              f"{', '.join(orphans)}")
+        print("  恢复法: 重跑同请求即自动收编（同身位）；异身位按回执处置（见 pipeline 文档『崩溃语义与恢复法』）")
+
     json.dump(report, open(os.path.join(out_dir, "pipeline_report.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=2)
     print(f"\n—— 流水线完成: {report['passed']}/{report['total']} 过卡 · "
-          f"{report['failed']} 拦下 · 索引累计 {len(index)} 条")
+          f"{report['failed']} 拦下 · 索引累计 {len(_read_index(out_dir))} 条")
 
 
 def cmd_reverify(dir_path):

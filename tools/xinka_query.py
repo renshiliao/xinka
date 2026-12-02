@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
 
 DEFAULT_MD = "./物理"
 DEFAULT_JSON = "./twin"
@@ -67,18 +68,46 @@ def neighbors(name, card_dir):
     print(f"未找到: {name}")
 
 
+def parse_when(v):
+    """RFC 3339 → aware datetime（Z 与 ±HH:MM 归一成时间再比）；解析失败返回 None。
+    语法兼容 Python 3.8（fromisoformat 不吃 Z 字面量，先归一）。"""
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if s.endswith(("Z", "z")):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo is not None else None
+
+
 def stats(card_dir):
     cards = load_cards(card_dir)
     # 口径修正 2026-10-06：已验证=trust_level 精确匹配（关联≠验证，防虚高）
     ver = sum(1 for c in cards if c.get("trust_level") == "verified")
     pend = sum(1 for c in cards if c.get("trust_level") == "pending")
     print(f"卡总数 {len(cards)} · 已验证 {ver} · 待核验 {pend}")
-    if cards and "freshness_until" in cards[0]:
-        from datetime import datetime, timezone
-        now = datetime.now(timezone.utc)
-        dates = sorted((c["freshness_until"], c.get("_file", "")) for c in cards if c.get("freshness_until"))
-        if dates:
-            print(f"最近到期: {dates[0][1]} @ {dates[0][0]}")
+    # X8 修刺 2026-12-03：到期序=时间序不是字符串序（Z 与 ±HH:MM 混排归一后比时间）；
+    # 逐卡处理——缺字段/解析失败的卡显式「不采」并注明，不整体吞。
+    dated, skipped = [], []
+    for c in cards:
+        fu = c.get("freshness_until")
+        if not fu:
+            skipped.append((c.get("_file", ""), "缺字段"))
+            continue
+        t = parse_when(fu)
+        if t is None:
+            skipped.append((c.get("_file", ""), "解析失败: %r" % fu))
+            continue
+        dated.append((t, c.get("_file", ""), fu))
+    if dated:
+        dated.sort(key=lambda r: r[0])
+        t, fn, fu = dated[0]
+        print(f"最近到期: {fn} @ {fu}（按时间序·Z/±HH:MM 归一）")
+    for fn, why in skipped:
+        print(f"  · 不采: {fn}（{why}）")
 
 
 if __name__ == "__main__":

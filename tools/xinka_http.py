@@ -6,8 +6,13 @@ v2 变更（2026-10-03·超小爱兼容）：
   - 协议版本协商：回显客户端请求的 protocolVersion（2025-06-18/2025-03-26 均可）
   - SSE 应答：客户端 Accept 带 text/event-stream 时按 SSE 帧回（event: message）
   - GET /mcp 健康检查与 SSE 长连均支持
+
+framing 口径（2026-12-03 修刺）：请求体长度只信 Content-Length 闸后确认的值——头可撒谎，
+闸不让谎进 read。负数/非整数 CL = 400 并断连（绝不 read(-1) 挂死线程）；超上限（1MB）
+= 413 并断连（不消费也不留残字节进下一条 keep-alive 请求——残字节串台在此收口）；
+read 恒按闸后可信 n 读满。
 鉴权（2026-12-02 修件三批·④N-01）：共享密钥闸——XINKA_MCP_TOKEN 环境变量注入（≥16 字节），
-  请求须带 Authorization: Bearer <token> 或 X-Xinka-Mcp-Key 头（常量时间比较）；缺 token 启动即拒。
+  请求须带 Authorization: Bearer *** 或 X-Xinka-Mcp-Key 头（常量时间比较）；缺 token 启动即拒。
   自述如实修正：本口非「只读不落库」——make_card 会落卡、xinka_freshness 会实扫目录；鉴权是唯一闸。
 零依赖（stdlib only）· Created by Ren Shiliao（任世燎）
 """
@@ -101,23 +106,47 @@ class MCPHandler(BaseHTTPRequestHandler):
         }
         (self._send_sse if self._wants_sse() else self._send_json)(info)
 
+    def _reject_close(self, code):
+        """坏请求收口：回错误码并断连——不给残字节留进下一条请求的缝。"""
+        self.send_response(code)
+        self._cors()
+        self.end_headers()
+        self.close_connection = True
+
+    def _read_exact(self, n):
+        """按闸后确认的 n 读满 n 字节（短读续读；对端早断返回已读部分）。"""
+        chunks, got = [], 0
+        while got < n:
+            chunk = self.rfile.read(n - got)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            got += len(chunk)
+        return b"".join(chunks)
+
     def do_POST(self):
         if not self._authed():
             return self._deny()
+        # framing 闸（2026-12-03）：Content-Length 必须是可解析的非负整数才进 read
+        raw_cl = self.headers.get("Content-Length", "0")
         try:
-            n = int(self.headers.get("Content-Length", 0))
-            # 上限 1MB（DoS 防护：超大 body 直接 413，不整读入内存）
-            if n > 1_000_000:
-                self.send_response(413)
-                self._cors()
-                self.end_headers()
-                return
-            raw = self.rfile.read(n) or b"{}"
+            n = int(raw_cl)
+        except (TypeError, ValueError):
+            n = -1
+        if n < 0:
+            # 负数/非整数 = 坏请求：400 并断连（防 read(-1) 挂死、防残字节串台）
+            self._reject_close(400)
+            return
+        # 上限 1MB（DoS 防护：超大 body 直接 413，不整读入内存）
+        if n > 1_000_000:
+            # 超限 = 413 并断连——不消费 body 也绝不留残字节进下一条 keep-alive 请求
+            self._reject_close(413)
+            return
+        try:
+            raw = self._read_exact(n) or b"{}"
             req = json.loads(raw)
         except Exception:
-            self.send_response(400)
-            self._cors()
-            self.end_headers()
+            self._reject_close(400)
             return
 
         # 协议版本协商：回显客户端声明版本

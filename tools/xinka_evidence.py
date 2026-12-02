@@ -10,7 +10,9 @@
 Created by Ren Shiliao（任世燎）· Xinka Spec v0.1→0.2
 """
 import hashlib
+import ipaddress
 import re
+import socket
 import urllib.parse
 import urllib.request
 
@@ -48,10 +50,12 @@ TIER3_DOMAINS = {
 
 def domain_of(url):
     # BUG-7 修复：lstrip("www.") 字符集剥离 bug——wikipedia.org 曾可伪报一手源
+    # X4（2026-12-03）：只按前缀剥（startswith+切片）——3.8 兼容写法，不用 3.9+ API
     try:
-        return urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+        d = urllib.parse.urlparse(url).netloc.lower()
     except Exception:
         return ""
+    return d[4:] if d.startswith("www.") else d
 
 
 def _host_matches(dom, pool):
@@ -66,9 +70,59 @@ def normalize(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+class FetchBlocked(ValueError):
+    """抓取边界拦下（X5）：非法 scheme 或解析出内网/保留地址——引文不得绑内网 oracle。"""
+
+
+def _addr_blocked(addr):
+    """按属性判段（不按字面名单）：环回/私网/链路本地/保留/组播/未指定=拦；
+    IPv4 映射 IPv6 连带查内嵌 v4；非法地址字串=拦。"""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return True
+    for a in (ip, getattr(ip, "ipv4_mapped", None)):
+        if a is None:
+            continue
+        if (a.is_loopback or a.is_private or a.is_link_local or a.is_reserved
+                or a.is_multicast or a.is_unspecified):
+            return True
+    return False
+
+
+def check_url_allowed(url):
+    """抓取边界闸（X5）：只许 http/https；先解析验段再连——解析出的地址须全公网
+    （环回/私网/链路本地/保留/组播/未指定 一概拒，按 ipaddress 属性判）。
+    返回 None=放行；str=拦下原因。
+    口径如实（拦形不拦全）：本口做「先解析验段」；DNS 重绑（两次解析不一致）不在本口。"""
+    try:
+        p = urllib.parse.urlparse(url)
+    except Exception:
+        return "URL 解析失败"
+    if p.scheme not in ("http", "https"):
+        return "非法 scheme（只许 http/https）: %r" % (p.scheme,)
+    host = p.hostname
+    if not host:
+        return "URL 缺主机名"
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except Exception as e:
+        return "主机名解析失败（%s）" % type(e).__name__
+    if not infos:
+        return "主机名解析为空"
+    for info in infos:
+        if _addr_blocked(info[4][0]):
+            return "解析出内网/保留地址——抓取边界拒（只抓公网）: 主机 %s" % host
+    return None
+
+
 def fetch_text(url, timeout=12):
     """抓取并归一化正文。失败抛异常（调用方硬拦）。
-    缺陷修复 2026-10-06：非 ASCII URL（IRI，如百度百科中文路径）先做 percent-编码再请求。"""
+    缺陷修复 2026-10-06：非 ASCII URL（IRI，如百度百科中文路径）先做 percent-编码再请求。
+    X5（2026-12-03）：先过抓取边界闸（check_url_allowed）——内网/非法 scheme 不出连接。"""
+    reason = check_url_allowed(url)
+    if reason:
+        raise FetchBlocked("抓取边界拦下: " + reason)
     parsed = urllib.parse.urlparse(url)
     iri_path = urllib.parse.quote(parsed.path, safe="/%")
     iri_query = urllib.parse.quote(parsed.query, safe="=&%?")
@@ -104,7 +158,9 @@ def bind_quote(url, quote, fetched_text=None):
 
 
 def classify_tier(url, claimed_tier, note=""):
-    """R9 机器核验源分级。返回 (tier, error|None)"""
+    """R9 机器核验源分级。返回 (tier, error|None)
+    note = first-party 申报依据（键名正案 note；旧键 first_party_note 是入料
+    兼容别名，由 pipeline 归一后传入本口——本口只认归一后的 note）"""
     dom = domain_of(url)
     if _host_matches(dom, TIER3_DOMAINS):
         if claimed_tier == "first-party":
@@ -116,12 +172,15 @@ def classify_tier(url, claimed_tier, note=""):
     if claimed_tier == "first-party":
         if note.strip():
             return "first-party", None
-        return "media", f"R9 {dom} 不在一手源白名单且未附 first_party_note"
+        return "media", f"R9 {dom} 不在一手源白名单且未附 note（first-party 申报依据）"
     return claimed_tier or "media", None
 
 
 def snapshot(url, timeout=20):
-    """web.archive.org 快照存档（尽力而为）。返回快照 URL 或 None。"""
+    """web.archive.org 快照存档（尽力而为）。返回快照 URL 或 None。
+    X5：先过抓取边界闸——内网/非法 scheme 不外送存档。"""
+    if check_url_allowed(url):
+        return None
     try:
         save = "https://web.archive.org/save/" + url
         req = urllib.request.Request(save, headers=UA)
