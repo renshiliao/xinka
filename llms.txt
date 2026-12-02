@@ -1,0 +1,24 @@
+# 世界之树 · 信卡 Xinka（World Tree · Xinka）
+
+> 信卡 Xinka：带「户口本」的结构化知识卡标准。每卡含六要（来源/日期/特征/属性/用途/保鲜期）+结论提炼+出处随行+置信标记，随保鲜期自动降级复核。schema 开源（xinka-1.0.0，卡版本头 0.3），校验规则 R1-R12，可用在线校验器逐张核验。
+> 站点署名：任世燎 · 执矩。首枝（首页 24 卡）为免费体验包；全科门类订阅制，持续研发中。
+
+## 核心页面
+- [世界之树 · 信卡合集体验包（主页）](/): 24 张知识类样例卡（页面实嵌），可搜索/筛选/展开六要。
+- [信卡校验器](/validate.html): R1-R12 校验规则在线可跑，与本地 CLI 同源。
+- [信卡白皮书](https://github.com/renshiliao/xinka/tree/main/whitepaper): Xinka 标准与信任模型（仓内正本）。
+- [信卡合集规范](/tree.html): 合集门户与门类生长状态。
+- [试用与接入](/integrate.html) · [用户分组](/users.html) · [留言板](/guestbook.html)
+
+## AI 专用
+- [Xinka Agent Prompt](https://github.com/renshiliao/xinka/blob/main/prompts/XINKA_AGENT_PROMPT.md): 智能体读写信卡的指令规范。
+- [Xinka Chat Pack](https://github.com/renshiliao/xinka/blob/main/prompts/XINKA_CHAT_PACK.md): 信卡对话包。
+
+## 四张牌（产品能力·概念级）
+1. 涟漪联动：点名知识点→触发关联→跳出关联科目→取技能→熔铸即用。
+2. 痛觉感知：错误不被静默吞掉；带⚠️待核验标记的卡在保鲜到期时按 R5 自动降级报警。
+3. 顿悟：记忆中震出的新结论标「顿悟」并携带震源，可回溯。
+4. 自引导采集：卡内 next_collection 字段给出下一张卡的采集目标与口径，收到卡的采集器照单执行。
+
+## 内容语言
+简体中文。信卡结构化数据同时以 JSON-LD（schema.org ItemList/CreativeWork）内嵌主页。
