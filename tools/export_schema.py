@@ -13,7 +13,7 @@
 
 产物三方对账（进回归 tests/test_schema_export_lock.py）：
   schema/xinka-1.0.0.schema.json == tests/data/xinka-1.0.0-schema-canonical.json
-  == 钉死 sha256 f82e1712…（xinka-mcp 侧规范副本同值）。
+  == 钉死 sha256 76e7bb8aa506e0f570b43ecd88c75a70ab371f3cdf738b966b7960164bbdfa0f（xinka-mcp 侧规范副本同值）。
 
 如实边界：本壳只管定位与转调；渲染口径以同源脚本为准。同源不在场即报错退出
 （不装作能离线导出），报错里写明跨仓取法。语法兼容 Python 3.8。
