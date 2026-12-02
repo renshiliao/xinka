@@ -24,19 +24,22 @@
 ```json
 {
   "xinka_version": "0.1",
-  "claim": "断言句（不可再拆而保持语义完整的最小命题）",
-  "source_url": "主源 URL",
-  "collected_at": "采集时刻 RFC3339",
-  "trust_level": "verified 或 pending",
-  "freshness_until": "保鲜截止 RFC3339",
-  "position": "知识树坐标/小写分层",
+  "card_type": "knowledge",
+  "claim": "示例断言：地球赤道周长约 40075 公里（抄用时换成你的断言句）",
+  "source_url": "https://example.com/source-1",
+  "collected_at": "2026-12-02T10:00:00Z",
+  "trust_level": "pending",
+  "freshness_until": "2028-12-02T10:00:00Z",
+  "position": "science/geography/earth",
   "verification": {
-    "method": "three-source cross-check",
-    "sources": ["源1", "源2", "源3"],
-    "checked_at": "校验时刻 或 null"
+    "method": "single/partial source",
+    "sources": ["https://example.com/source-1"],
+    "checked_at": null
   }
 }
 ```
+
+上面这例是**过检形**：整块抽出来交 `tools/xinka_check.py` 能 1/1 通过（机械测试在测）。抄用时逐字段换成你的真值——`card_type` 卡种必填（knowledge/ability/troubleshoot/ledger/mind）；`collected_at`/`freshness_until` 须 RFC 3339 带时区（...Z 或 +08:00）；`trust_level` 只能填 verified / empirical / pending（verified 须 ≥3 独立源互证，只有一个源就填 pending）；`sources`/`source_url` 须真 http(s) URL；`position` 小写分层坐标。
 
 ## 自检清单（交卷前逐条过）
 
@@ -52,4 +55,4 @@
 
 ---
 
-*此模板与校验器（R1-R8）同源。给 AI 的三件套：文档 + 信卡 + 校验器，缺一不可——只给户口本不派户籍民警，户口本就成了新话术。*
+*此模板与校验器（R1-R12）同源，规则以校验器（`tools/xinka_check.py`）当前实行为准。给 AI 的三件套：文档 + 信卡 + 校验器，缺一不可——只给户口本不派户籍民警，户口本就成了新话术。*
